@@ -1,0 +1,71 @@
+# ============================================================
+# docker-compose.yml
+# Unit 5: Docker - Multi-Container Orchestration
+# Runs: Frontend + Backend API + MongoDB Database
+# ============================================================
+
+version: '3.8'
+
+services:
+
+  # ── MongoDB Database ────────────────────────────────────────
+  mongo:
+    image: mongo:6.0
+    container_name: health-tracker-db
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db        # Persistent data storage
+    environment:
+      MONGO_INITDB_DATABASE: healthtracker
+    networks:
+      - health-network
+
+  # ── Backend REST API ────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: health-tracker-api
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - MONGO_URI=mongodb://mongo:27017/healthtracker
+      - CLIENT_URL=http://localhost:3000
+    depends_on:
+      - mongo                      # Start DB first
+    networks:
+      - health-network
+    volumes:
+      - ./backend:/app             # Hot reload in development
+      - /app/node_modules          # Don't overwrite node_modules
+
+  # ── Frontend React Application ──────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: health-tracker-ui
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:5000/api
+    depends_on:
+      - backend                    # Start API first
+    networks:
+      - health-network
+
+# ── Volumes ─────────────────────────────────────────────────
+volumes:
+  mongo_data:
+    driver: local                  # Persistent MongoDB storage
+
+# ── Networks ─────────────────────────────────────────────────
+networks:
+  health-network:
+    driver: bridge                 # Internal communication between containers
